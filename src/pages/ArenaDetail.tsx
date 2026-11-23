@@ -4168,11 +4168,11 @@ export const ArenaDetail = ({ tournament, profile, onBack }: ArenaDetailProps) =
             
             <div className="px-8 pb-10 -mt-12 relative z-10">
               <div className="flex flex-col items-center text-center space-y-6">
-                <div className="w-24 h-24 rounded-[2rem] bg-white p-2 shadow-xl border-4 border-white flex items-center justify-center overflow-hidden">
-                  {getClubLogoUrl(selectedPlayerProfile.clubId) ? (
+                <div className="w-24 h-24 rounded-[2rem] logo-white-surface p-2 shadow-xl border-4 border-white flex items-center justify-center overflow-hidden">
+                  {getClubLogoUrl(selectedPlayerProfile.clubId, isHostOrAdminProfile ? 'publisher' : 'player') ? (
                     <img
-                      src={getClubLogoUrl(selectedPlayerProfile.clubId)!}
-                      alt={getClubByCode(selectedPlayerProfile.clubId)?.name || 'Club'}
+                      src={getClubLogoUrl(selectedPlayerProfile.clubId, isHostOrAdminProfile ? 'publisher' : 'player')!}
+                      alt={getClubByCode(selectedPlayerProfile.clubId, isHostOrAdminProfile ? 'publisher' : 'player')?.name || 'Badge'}
                       className="w-16 h-16 object-contain"
                     />
                   ) : (
@@ -4191,9 +4191,9 @@ export const ArenaDetail = ({ tournament, profile, onBack }: ArenaDetailProps) =
                       </span>
                     )}
                   </div>
-                  {getClubByCode(selectedPlayerProfile.clubId) && (
+                  {getClubByCode(selectedPlayerProfile.clubId, isHostOrAdminProfile ? 'publisher' : 'player') && (
                     <span className="text-[9.5px] font-black text-indigo-600 uppercase tracking-widest block">
-                      {getClubByCode(selectedPlayerProfile.clubId)?.name}
+                      {getClubByCode(selectedPlayerProfile.clubId, isHostOrAdminProfile ? 'publisher' : 'player')?.name}
                     </span>
                   )}
                   {(profile?.role === 'admin' || selectedPlayerProfile.email === auth.currentUser?.email) && (

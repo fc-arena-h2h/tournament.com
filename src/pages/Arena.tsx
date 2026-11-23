@@ -295,18 +295,24 @@ export const ArenaPage: React.FC<ArenaProps> = ({
               <div className="relative shrink-0">
                 <div
                   onClick={() => onNavigate('profile')}
-                  title="Tap to change Club Crest or Profile"
-                  className="w-18 h-18 sm:w-22 sm:h-22 rounded-full p-1 bg-gradient-to-tr from-amber-400 via-white to-fc-green dark:from-[#ff7a45] dark:via-[#a855f7] dark:to-[#38bdf8] shadow-xl border border-white dark:border-white/25 flex items-center justify-center bg-white dark:bg-[#161930] cursor-pointer overflow-hidden"
+                  title={
+                    profile?.role === 'publisher' || profile?.role === 'admin'
+                      ? 'Tap to change League Icon or Profile'
+                      : 'Tap to change Club Crest or Profile'
+                  }
+                  className="w-18 h-18 sm:w-22 sm:h-22 rounded-full p-1 bg-gradient-to-tr from-amber-400 via-white to-fc-green dark:from-[#ff7a45] dark:via-[#a855f7] dark:to-[#38bdf8] shadow-xl border border-white dark:border-white/25 flex items-center justify-center cursor-pointer overflow-hidden"
                 >
-                  {getClubLogoUrl(profile?.clubId) ? (
-                    <img
-                      src={getClubLogoUrl(profile?.clubId)!}
-                      alt={getClubByCode(profile?.clubId)?.name || 'Club'}
-                      className="w-12 h-12 sm:w-15 sm:h-15 object-contain drop-shadow-sm"
-                    />
-                  ) : (
-                    <UserIcon size={32} className="text-slate-400 dark:text-white" />
-                  )}
+                  <div className="w-full h-full rounded-full logo-white-surface flex items-center justify-center overflow-hidden p-1.5">
+                    {getClubLogoUrl(profile?.clubId, profile?.role) ? (
+                      <img
+                        src={getClubLogoUrl(profile?.clubId, profile?.role)!}
+                        alt={getClubByCode(profile?.clubId, profile?.role)?.name || 'Badge'}
+                        className="w-12 h-12 sm:w-15 sm:h-15 object-contain drop-shadow-sm"
+                      />
+                    ) : (
+                      <UserIcon size={32} className="text-slate-400" />
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -333,7 +339,7 @@ export const ArenaPage: React.FC<ArenaProps> = ({
                   <div className="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-500/22 border border-indigo-100/80 dark:border-indigo-400/35 text-indigo-700 dark:text-indigo-200 flex items-center gap-1 shadow-xs">
                     <Shield size={10} className="text-indigo-600 dark:text-indigo-300 shrink-0" />
                     <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider">
-                      {getClubByCode(profile?.clubId)?.name || profile?.leagueName || 'Elite League'}
+                      {getClubByCode(profile?.clubId, profile?.role)?.name || profile?.leagueName || 'Elite League'}
                     </span>
                   </div>
                   {profile?.role === 'player' && profile?.ovr && (

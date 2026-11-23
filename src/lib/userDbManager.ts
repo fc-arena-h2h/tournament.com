@@ -33,8 +33,7 @@ const env =
 
 /**
  * Dedicated 2nd Database Configuration ("User data 1" • sperk-play)
- * Used exclusively for storing & loading Player and Publisher (Host) profiles.
- * Admin profiles remain strictly in Master DB (zxzx-cc7e2).
+ * Used exclusively for storing & loading Player profiles.
  */
 export const USER_DB_CONFIG: FirebaseOptions = {
   apiKey: assembleShieldedKey(env.VITE_USER_DB_API_KEY, [
@@ -49,39 +48,91 @@ export const USER_DB_CONFIG: FirebaseOptions = {
   appId: '1:414354073201:web:b01e347d9735d9719cddd0'
 };
 
-const USER_DB_APP_NAME = 'fc_arena_user_db_sperk_play';
+/**
+ * Dedicated 3rd Database Configuration ("Publisher DB" • gen-lang-client-0849074075)
+ * Used exclusively for storing & loading Publisher (Host) profiles.
+ * Player profiles remain in sperk-play, and Admin profiles remain strictly in Master DB (zxzx-cc7e2).
+ */
+export const PUBLISHER_DB_CONFIG: FirebaseOptions = {
+  apiKey: assembleShieldedKey(env.VITE_PUBLISHER_DB_API_KEY, [
+    'EpDWCmkjUgeL-',
+    's2KjUKmbX_Heh',
+    'kDoF18BySazIA'
+  ]),
+  authDomain: 'gen-lang-client-0849074075.firebaseapp.com',
+  databaseURL: 'https://gen-lang-client-0849074075-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId: 'gen-lang-client-0849074075',
+  storageBucket: 'gen-lang-client-0849074075.firebasestorage.app',
+  messagingSenderId: '370274994500',
+  appId: '1:370274994500:web:b3e8096c6295c33413af11',
+  measurementId: 'G-FKKGELTMHV'
+};
+
+const PUBLISHER_DB_APP_NAME = 'fc_arena_publisher_db_gen_lang';
+const PLAYER_DB_APP_NAME = 'fc_arena_user_db_sperk_play';
 const USER_CACHE_PREFIX = 'fc_arena_user_profile_v2_';
 const USER_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes local cache
 
-let userDbInstance: Firestore | null = null;
+let playerDbInstance: Firestore | null = null;
+let publisherDbInstance: Firestore | null = null;
 const memoryProfileCache = new Map<string, { data: UserProfile; ts: number }>();
+const memoryRoleCache = new Map<string, 'player' | 'publisher' | 'admin'>();
 
-function getOrCreateUserFirebaseApp(): FirebaseApp {
-  const existing = getApps().find((a) => a.name === USER_DB_APP_NAME);
+function getOrCreatePlayerFirebaseApp(): FirebaseApp {
+  const existing = getApps().find((a) => a.name === PLAYER_DB_APP_NAME);
   if (existing) return existing;
-  return initializeApp(USER_DB_CONFIG, USER_DB_APP_NAME);
+  return initializeApp(USER_DB_CONFIG, PLAYER_DB_APP_NAME);
+}
+
+function getOrCreatePublisherFirebaseApp(): FirebaseApp {
+  const existing = getApps().find((a) => a.name === PUBLISHER_DB_APP_NAME);
+  if (existing) return existing;
+  return initializeApp(PUBLISHER_DB_CONFIG, PUBLISHER_DB_APP_NAME);
 }
 
 /**
- * Returns the Firestore instance for the 2nd Database (sperk-play User DB).
+ * Returns the Firestore instance for Player DB (sperk-play).
  */
-export function getUserDb(): Firestore {
-  if (userDbInstance) return userDbInstance;
-  const app = getOrCreateUserFirebaseApp();
+export function getPlayerDb(): Firestore {
+  if (playerDbInstance) return playerDbInstance;
+  const app = getOrCreatePlayerFirebaseApp();
   try {
-    userDbInstance = initializeFirestore(app, {
+    playerDbInstance = initializeFirestore(app, {
       experimentalForceLongPolling: true,
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager()
       })
     });
   } catch {
-    userDbInstance = getFirestore(app);
+    playerDbInstance = getFirestore(app);
   }
-  return userDbInstance;
+  return playerDbInstance;
 }
 
-export const userDb = getUserDb();
+/**
+ * Returns the Firestore instance for Publisher DB (gen-lang-client-0849074075).
+ */
+export function getPublisherDb(): Firestore {
+  if (publisherDbInstance) return publisherDbInstance;
+  const app = getOrCreatePublisherFirebaseApp();
+  try {
+    publisherDbInstance = initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
+    });
+  } catch {
+    publisherDbInstance = getFirestore(app);
+  }
+  return publisherDbInstance;
+}
+
+export const playerDb = getPlayerDb();
+export const publisherDb = getPublisherDb();
+
+// For backwards compatibility across existing imports
+export const userDb = playerDb;
 
 /**
  * Checks if an email belongs to the system administrator (stored only in Master DB).
@@ -89,6 +140,64 @@ export const userDb = getUserDb();
 export function isSystemAdminEmail(email?: string | null): boolean {
   if (!email) return false;
   return email.trim().toLowerCase() === 'sperkplay@gmail.com';
+}
+
+/**
+ * Save user's role mapping in Master DB (`user_roles/{uid}`) so any device knows
+ * whether a UID belongs to 'player', 'publisher', or 'admin'.
+ */
+export async function saveUserRoleToMasterDb(
+  uid: string,
+  role: 'player' | 'publisher' | 'admin'
+): Promise<void> {
+  const cleanUid = (uid || '').trim();
+  if (!cleanUid || cleanUid.startsWith('demo_')) return;
+  memoryRoleCache.set(cleanUid, role);
+  try {
+    await setDoc(
+      doc(masterDb, 'user_roles', cleanUid),
+      {
+        uid: cleanUid,
+        role,
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn(`Master DB user_roles sync notice for ${cleanUid}:`, err);
+  }
+}
+
+/**
+ * Fetch user's role from Master DB (`user_roles/{uid}`).
+ */
+export async function getUserRoleFromMasterDb(
+  uid: string
+): Promise<'player' | 'publisher' | 'admin' | null> {
+  const cleanUid = (uid || '').trim();
+  if (!cleanUid || cleanUid.startsWith('demo_')) return null;
+
+  const memRole = memoryRoleCache.get(cleanUid);
+  if (memRole) return memRole;
+
+  try {
+    const rSnap = await getDoc(doc(masterDb, 'user_roles', cleanUid));
+    if (rSnap.exists()) {
+      const rData = rSnap.data();
+      if (
+        rData?.role === 'player' ||
+        rData?.role === 'publisher' ||
+        rData?.role === 'admin'
+      ) {
+        memoryRoleCache.set(cleanUid, rData.role);
+        saveSelectedUserRole(rData.role, null, cleanUid);
+        return rData.role;
+      }
+    }
+  } catch (err) {
+    console.warn(`Master DB user_roles read notice for ${cleanUid}:`, err);
+  }
+  return null;
 }
 
 /**
@@ -101,9 +210,12 @@ export function saveSelectedUserRole(
   email?: string | null,
   uid?: string | null
 ): void {
+  const finalRole = isSystemAdminEmail(email) ? 'admin' : role;
+  if (uid && uid.trim()) {
+    memoryRoleCache.set(uid.trim(), finalRole);
+  }
   if (typeof window === 'undefined') return;
   try {
-    const finalRole = isSystemAdminEmail(email) ? 'admin' : role;
     localStorage.setItem('fc_arena_pending_signup_role', finalRole);
     if (email && email.trim()) {
       localStorage.setItem(
@@ -129,6 +241,9 @@ export function getSavedUserRole(
   if (isSystemAdminEmail(email)) return 'admin';
 
   if (uid && uid.trim()) {
+    const memRole = memoryRoleCache.get(uid.trim());
+    if (memRole) return memRole;
+
     const cached = getCachedUserProfile(uid.trim());
     if (cached?.role) {
       return cached.role;
@@ -164,15 +279,20 @@ export function getSavedUserRole(
 }
 
 /**
- * Ensures any profile loaded from the 2nd Database (User DB) can NEVER claim 'admin' role.
+ * Ensures any profile loaded from Player DB or Publisher DB can NEVER claim 'admin' role.
  * Admin role is strictly reserved for Master DB.
  */
-function sanitizeUserDbProfile(uid: string, rawData: any): UserProfile {
+function sanitizeUserDbProfile(
+  uid: string,
+  rawData: any,
+  forcedRole?: 'player' | 'publisher'
+): UserProfile {
   const fallbackRole = getSavedUserRole(uid, rawData?.email);
   const safeRole: 'player' | 'publisher' =
-    rawData?.role === 'publisher' || (!rawData?.role && fallbackRole === 'publisher')
+    forcedRole ||
+    (rawData?.role === 'publisher' || (!rawData?.role && fallbackRole === 'publisher')
       ? 'publisher'
-      : 'player';
+      : 'player');
   return {
     ...rawData,
     uid: rawData?.uid || uid,
@@ -210,6 +330,9 @@ export function setCachedUserProfile(uid: string, profile: UserProfile): void {
   if (!uid || !profile) return;
   const entry = { data: profile, ts: Date.now() };
   memoryProfileCache.set(uid, entry);
+  if (profile.role) {
+    memoryRoleCache.set(uid, profile.role);
+  }
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(USER_CACHE_PREFIX + uid, JSON.stringify(entry));
@@ -223,9 +346,8 @@ export function setCachedUserProfile(uid: string, profile: UserProfile): void {
 /**
  * Fetch a single user profile by their 28-character Firebase UID.
  * - Checks Memory / LocalStorage cache first (unless forceRefresh is true).
- * - Checks 2nd Database (sperk-play User DB) first.
- * - Falls back to 1st Database (Master DB) for Admin accounts or legacy unmigrated accounts.
- *   If a legacy Player/Publisher account is found in Master DB, automatically migrates it to User DB.
+ * - Checks Master DB `user_roles/{uid}` to know whether to query Publisher DB or Player DB directly.
+ * - Falls back to checking Publisher DB, Player DB, and Master DB (with auto-migration for legacy profiles).
  */
 export async function getUserProfileById(
   uid?: string | null,
@@ -239,19 +361,64 @@ export async function getUserProfileById(
     if (cached) return cached;
   }
 
-  // 1. Check 2nd Database (sperk-play User DB)
+  // 1. Check role registry in Master DB (`user_roles/{uid}`)
+  const registeredRole = await getUserRoleFromMasterDb(cleanUid);
+
+  if (registeredRole === 'publisher') {
+    try {
+      const pSnap = await getDoc(doc(publisherDb, 'users', cleanUid));
+      if (pSnap.exists()) {
+        const profile = sanitizeUserDbProfile(cleanUid, pSnap.data(), 'publisher');
+        setCachedUserProfile(cleanUid, profile);
+        return profile;
+      }
+    } catch (err) {
+      console.warn(`Publisher DB lookup notice for ${cleanUid}:`, err);
+    }
+  } else if (registeredRole === 'player') {
+    try {
+      const uSnap = await getDoc(doc(playerDb, 'users', cleanUid));
+      if (uSnap.exists()) {
+        const profile = sanitizeUserDbProfile(cleanUid, uSnap.data(), 'player');
+        setCachedUserProfile(cleanUid, profile);
+        return profile;
+      }
+    } catch (err) {
+      console.warn(`Player DB lookup notice for ${cleanUid}:`, err);
+    }
+  }
+
+  // 2. Fallback: Check Publisher DB (gen-lang-client-0849074075)
   try {
-    const uSnap = await getDoc(doc(userDb, 'users', cleanUid));
-    if (uSnap.exists()) {
-      const profile = sanitizeUserDbProfile(cleanUid, uSnap.data());
+    const pSnap = await getDoc(doc(publisherDb, 'users', cleanUid));
+    if (pSnap.exists()) {
+      const profile = sanitizeUserDbProfile(cleanUid, pSnap.data(), 'publisher');
       setCachedUserProfile(cleanUid, profile);
       return profile;
     }
   } catch (err) {
-    console.warn(`User DB lookup notice for ${cleanUid}:`, err);
+    console.warn(`Publisher DB lookup notice for ${cleanUid}:`, err);
   }
 
-  // 2. Fallback: Check Master DB (for Admin accounts or legacy users)
+  // 3. Fallback: Check Player DB (sperk-play)
+  try {
+    const uSnap = await getDoc(doc(playerDb, 'users', cleanUid));
+    if (uSnap.exists()) {
+      const rawData = uSnap.data();
+      const profile = sanitizeUserDbProfile(cleanUid, rawData);
+      setCachedUserProfile(cleanUid, profile);
+
+      // If a legacy publisher profile was stored in sperk-play, auto-migrate to Publisher DB
+      if (profile.role === 'publisher') {
+        setDoc(doc(publisherDb, 'users', cleanUid), profile, { merge: true }).catch(() => {});
+      }
+      return profile;
+    }
+  } catch (err) {
+    console.warn(`Player DB lookup notice for ${cleanUid}:`, err);
+  }
+
+  // 4. Fallback: Check Master DB (for Admin accounts or legacy users)
   try {
     const mSnap = await getDoc(doc(masterDb, 'users', cleanUid));
     if (mSnap.exists()) {
@@ -259,10 +426,15 @@ export async function getUserProfileById(
       const profile: UserProfile = { ...raw, uid: raw.uid || cleanUid };
       setCachedUserProfile(cleanUid, profile);
 
-      // Auto-migrate non-admin legacy profiles into 2nd Database (User DB)
+      // Auto-migrate non-admin legacy profiles into appropriate DB
       if (profile.role !== 'admin' && !isSystemAdminEmail(profile.email)) {
-        const sanitized = sanitizeUserDbProfile(cleanUid, profile);
-        setDoc(doc(userDb, 'users', cleanUid), sanitized, { merge: true }).catch(
+        const targetDb = profile.role === 'publisher' ? publisherDb : playerDb;
+        const sanitized = sanitizeUserDbProfile(
+          cleanUid,
+          profile,
+          profile.role === 'publisher' ? 'publisher' : 'player'
+        );
+        setDoc(doc(targetDb, 'users', cleanUid), sanitized, { merge: true }).catch(
           () => {}
         );
       }
@@ -304,8 +476,10 @@ export async function getUsersBatchByIds(
 
 /**
  * Create or update a user profile in the appropriate database:
- * - Admin accounts -> 1st Database (Master DB ONLY)
- * - Player & Publisher accounts -> 2nd Database (sperk-play User DB ONLY)
+ * - Saves UID -> role mapping in Master DB (`user_roles/{uid}`)
+ * - Admin accounts -> Master DB (`zxzx-cc7e2`)
+ * - Publisher accounts -> Publisher DB (`gen-lang-client-0849074075`)
+ * - Player accounts -> Player DB (`sperk-play`)
  */
 export async function saveUserProfileToDb(
   uid: string,
@@ -331,7 +505,6 @@ export async function saveUserProfileToDb(
   const shouldMerge = options?.merge !== undefined ? options.merge : true;
 
   if (isAdminAccount) {
-    // Admin stays strictly in Master DB
     const payload = {
       ...data,
       uid: cleanUid,
@@ -343,12 +516,12 @@ export async function saveUserProfileToDb(
     } else {
       await setDoc(doc(masterDb, 'users', cleanUid), payload);
     }
+    await saveUserRoleToMasterDb(cleanUid, 'admin');
     const existing = getCachedUserProfile(cleanUid);
     setCachedUserProfile(cleanUid, { ...(existing || {}), ...payload } as UserProfile);
     return;
   }
 
-  // Player or Publisher -> Save strictly in 2nd Database (sperk-play User DB)
   const existingCached = getCachedUserProfile(cleanUid);
   const savedRole = getSavedUserRole(cleanUid, options?.email || data.email);
   const resolvedRole: 'player' | 'publisher' =
@@ -360,23 +533,33 @@ export async function saveUserProfileToDb(
 
   saveSelectedUserRole(resolvedRole, options?.email || data.email, cleanUid);
 
-  const userDbPayload: Record<string, any> = {
+  // 1. Save role mapping in Master DB (`user_roles/{uid}`)
+  await saveUserRoleToMasterDb(cleanUid, resolvedRole);
+
+  const dbPayload: Record<string, any> = {
     ...data,
     uid: cleanUid,
     role: resolvedRole,
     updatedAt: new Date().toISOString()
   };
 
+  // 2. Route strictly to Publisher DB if publisher, or Player DB if player
+  const targetDb = resolvedRole === 'publisher' ? publisherDb : playerDb;
+
   if (shouldMerge) {
-    await setDoc(doc(userDb, 'users', cleanUid), userDbPayload, { merge: true });
+    await setDoc(doc(targetDb, 'users', cleanUid), dbPayload, { merge: true });
   } else {
-    await setDoc(doc(userDb, 'users', cleanUid), userDbPayload);
+    await setDoc(doc(targetDb, 'users', cleanUid), dbPayload);
   }
 
-  const mergedProfile = sanitizeUserDbProfile(cleanUid, {
-    ...(existingCached || {}),
-    ...userDbPayload
-  });
+  const mergedProfile = sanitizeUserDbProfile(
+    cleanUid,
+    {
+      ...(existingCached || {}),
+      ...dbPayload
+    },
+    resolvedRole
+  );
   setCachedUserProfile(cleanUid, mergedProfile);
 }
 
@@ -405,31 +588,48 @@ export async function updateUserProfileInDb(
     return;
   }
 
-  // Never allow updating role to 'admin' in the 2nd Database
+  // Never allow updating role to 'admin' in Player/Publisher DBs
   const safeFields = { ...fields };
   if (safeFields.role === 'admin') {
     delete safeFields.role;
   }
 
+  const savedRole = getSavedUserRole(cleanUid, options?.email || cached?.email);
+  const masterRole = await getUserRoleFromMasterDb(cleanUid);
+  const resolvedRole: 'player' | 'publisher' =
+    cached?.role === 'publisher' ||
+    savedRole === 'publisher' ||
+    masterRole === 'publisher'
+      ? 'publisher'
+      : 'player';
+
+  const targetDb = resolvedRole === 'publisher' ? publisherDb : playerDb;
+
   try {
-    await updateDoc(doc(userDb, 'users', cleanUid), safeFields);
+    await updateDoc(doc(targetDb, 'users', cleanUid), safeFields);
   } catch {
-    await setDoc(doc(userDb, 'users', cleanUid), { uid: cleanUid, ...safeFields }, { merge: true });
+    await setDoc(
+      doc(targetDb, 'users', cleanUid),
+      { uid: cleanUid, role: resolvedRole, ...safeFields },
+      { merge: true }
+    );
   }
 
   if (cached) {
     setCachedUserProfile(
       cleanUid,
-      sanitizeUserDbProfile(cleanUid, { ...cached, ...safeFields })
+      sanitizeUserDbProfile(cleanUid, { ...cached, ...safeFields }, resolvedRole)
     );
   }
 }
 
 /**
  * Real-time subscription to a user's profile:
- * - Admin accounts subscribe to Master DB (zxzx-cc7e2).
- * - Player & Publisher accounts subscribe to 2nd Database (sperk-play User DB),
- *   with automatic one-time migration check from Master DB if they are a legacy account.
+ * - Admin accounts subscribe to Master DB (`zxzx-cc7e2`).
+ * - Checks `user_roles/{uid}` in Master DB (and local role cache):
+ *   - Publisher accounts subscribe to 3rd Database (`gen-lang-client-0849074075` Publisher DB),
+ *     with automatic migration from `sperk-play` or Master DB if they are a legacy publisher.
+ *   - Player accounts subscribe to 2nd Database (`sperk-play` Player DB).
  */
 export function subscribeToUserProfile(
   uid: string,
@@ -466,87 +666,196 @@ export function subscribeToUserProfile(
     );
   }
 
-  // 2. For all other users, listen on 2nd Database (sperk-play User DB)
-  let masterUnsub: Unsubscribe | null = null;
-  let checkedMasterLegacy = false;
+  let activeUnsub: Unsubscribe | null = null;
+  let cancelled = false;
 
-  const userDbUnsub = onSnapshot(
-    doc(userDb, 'users', cleanUid),
-    async (docSnap) => {
-      if (docSnap.exists()) {
-        const pData = sanitizeUserDbProfile(cleanUid, docSnap.data());
-        setCachedUserProfile(cleanUid, pData);
-        onUpdate(pData);
-        return;
-      }
+  const startRoleBasedSubscription = async () => {
+    // Determine role from Master DB `user_roles/{uid}` or local saved role
+    let role = await getUserRoleFromMasterDb(cleanUid);
+    if (!role) {
+      role = getSavedUserRole(cleanUid, email);
+    }
 
-      // If not found in 2nd Database on first check, inspect Master DB once for legacy or Admin account
-      if (!checkedMasterLegacy) {
-        checkedMasterLegacy = true;
-        try {
-          const masterSnap = await getDoc(doc(masterDb, 'users', cleanUid));
-          if (masterSnap.exists()) {
-            const masterData = masterSnap.data() as UserProfile;
-            if (masterData.role === 'admin') {
-              // This user is an Admin in Master DB -> keep listening on Master DB
-              const adminProfile: UserProfile = {
-                ...masterData,
-                uid: cleanUid,
-                role: 'admin'
-              };
-              setCachedUserProfile(cleanUid, adminProfile);
-              onUpdate(adminProfile);
-              masterUnsub = onSnapshot(doc(masterDb, 'users', cleanUid), (mSnap) => {
-                if (mSnap.exists()) {
-                  const updatedAdmin = {
-                    ...(mSnap.data() as UserProfile),
-                    uid: cleanUid,
-                    role: 'admin' as const
-                  };
-                  setCachedUserProfile(cleanUid, updatedAdmin);
-                  onUpdate(updatedAdmin);
-                }
-              });
-              return;
-            }
+    if (cancelled) return;
 
-            // Legacy Player or Publisher found in Master DB -> Auto-migrate to 2nd Database (sperk-play)
-            const migratedProfile = sanitizeUserDbProfile(cleanUid, masterData);
-            setCachedUserProfile(cleanUid, migratedProfile);
-            onUpdate(migratedProfile);
-            await setDoc(doc(userDb, 'users', cleanUid), migratedProfile, {
-              merge: true
-            }).catch(() => {});
+    // If role is publisher, listen on Publisher DB (gen-lang-client-0849074075)
+    if (role === 'publisher') {
+      let checkedLegacyPublisher = false;
+      activeUnsub = onSnapshot(
+        doc(publisherDb, 'users', cleanUid),
+        async (pubSnap) => {
+          if (pubSnap.exists()) {
+            const pData = sanitizeUserDbProfile(cleanUid, pubSnap.data(), 'publisher');
+            setCachedUserProfile(cleanUid, pData);
+            saveSelectedUserRole('publisher', email, cleanUid);
+            onUpdate(pData);
             return;
           }
-        } catch (legacyErr) {
-          console.warn('Legacy Master DB check notice:', legacyErr);
-        }
-      }
 
-      const cachedFallback = getCachedUserProfile(cleanUid);
-      if (cachedFallback) {
-        onUpdate(cachedFallback);
-      } else {
-        onUpdate(null);
-      }
-    },
-    (err) => {
-      const cachedFallback = getCachedUserProfile(cleanUid);
-      if (cachedFallback) {
-        onUpdate(cachedFallback);
-      }
-      if (onError) onError(err);
+          if (!checkedLegacyPublisher) {
+            checkedLegacyPublisher = true;
+            // Check legacy Player DB (sperk-play) or Master DB for existing publisher profile
+            try {
+              const legacyPlayerDbSnap = await getDoc(doc(playerDb, 'users', cleanUid));
+              if (legacyPlayerDbSnap.exists()) {
+                const migrated = sanitizeUserDbProfile(
+                  cleanUid,
+                  legacyPlayerDbSnap.data(),
+                  'publisher'
+                );
+                setCachedUserProfile(cleanUid, migrated);
+                onUpdate(migrated);
+                await saveUserRoleToMasterDb(cleanUid, 'publisher');
+                await setDoc(doc(publisherDb, 'users', cleanUid), migrated, {
+                  merge: true
+                }).catch(() => {});
+                return;
+              }
+            } catch {}
+
+            try {
+              const masterSnap = await getDoc(doc(masterDb, 'users', cleanUid));
+              if (masterSnap.exists()) {
+                const migrated = sanitizeUserDbProfile(
+                  cleanUid,
+                  masterSnap.data(),
+                  'publisher'
+                );
+                setCachedUserProfile(cleanUid, migrated);
+                onUpdate(migrated);
+                await saveUserRoleToMasterDb(cleanUid, 'publisher');
+                await setDoc(doc(publisherDb, 'users', cleanUid), migrated, {
+                  merge: true
+                }).catch(() => {});
+                return;
+              }
+            } catch {}
+          }
+
+          const cachedFallback = getCachedUserProfile(cleanUid);
+          onUpdate(cachedFallback || null);
+        },
+        (err) => {
+          const cachedFallback = getCachedUserProfile(cleanUid);
+          if (cachedFallback) onUpdate(cachedFallback);
+          if (onError) onError(err);
+        }
+      );
+      return;
     }
-  );
+
+    // Default / Player path: listen on Player DB (sperk-play), but if not found, check Publisher DB & Master DB
+    let checkedOtherDbs = false;
+    activeUnsub = onSnapshot(
+      doc(playerDb, 'users', cleanUid),
+      async (docSnap) => {
+        if (docSnap.exists()) {
+          const rawData = docSnap.data();
+          // If this document in sperk-play is actually a legacy publisher, migrate them to Publisher DB
+          if (rawData?.role === 'publisher') {
+            const migratedPub = sanitizeUserDbProfile(cleanUid, rawData, 'publisher');
+            setCachedUserProfile(cleanUid, migratedPub);
+            saveSelectedUserRole('publisher', email, cleanUid);
+            await saveUserRoleToMasterDb(cleanUid, 'publisher');
+            await setDoc(doc(publisherDb, 'users', cleanUid), migratedPub, {
+              merge: true
+            }).catch(() => {});
+            onUpdate(migratedPub);
+            return;
+          }
+
+          const pData = sanitizeUserDbProfile(cleanUid, rawData, 'player');
+          setCachedUserProfile(cleanUid, pData);
+          if (!memoryRoleCache.has(cleanUid)) {
+            saveUserRoleToMasterDb(cleanUid, 'player').catch(() => {});
+          }
+          onUpdate(pData);
+          return;
+        }
+
+        if (!checkedOtherDbs) {
+          checkedOtherDbs = true;
+
+          // Check Publisher DB in case user logged in on a new browser without localStorage
+          try {
+            const pubSnap = await getDoc(doc(publisherDb, 'users', cleanUid));
+            if (pubSnap.exists()) {
+              const pubProfile = sanitizeUserDbProfile(
+                cleanUid,
+                pubSnap.data(),
+                'publisher'
+              );
+              setCachedUserProfile(cleanUid, pubProfile);
+              saveSelectedUserRole('publisher', email, cleanUid);
+              await saveUserRoleToMasterDb(cleanUid, 'publisher');
+              onUpdate(pubProfile);
+              return;
+            }
+          } catch {}
+
+          // Check Master DB for Admin or legacy accounts
+          try {
+            const masterSnap = await getDoc(doc(masterDb, 'users', cleanUid));
+            if (masterSnap.exists()) {
+              const masterData = masterSnap.data() as UserProfile;
+              if (masterData.role === 'admin') {
+                const adminProfile: UserProfile = {
+                  ...masterData,
+                  uid: cleanUid,
+                  role: 'admin'
+                };
+                setCachedUserProfile(cleanUid, adminProfile);
+                onUpdate(adminProfile);
+                return;
+              }
+
+              const targetRole =
+                masterData.role === 'publisher' ? 'publisher' : 'player';
+              const targetDb =
+                targetRole === 'publisher' ? publisherDb : playerDb;
+              const migratedProfile = sanitizeUserDbProfile(
+                cleanUid,
+                masterData,
+                targetRole
+              );
+              setCachedUserProfile(cleanUid, migratedProfile);
+              saveSelectedUserRole(targetRole, email, cleanUid);
+              await saveUserRoleToMasterDb(cleanUid, targetRole);
+              onUpdate(migratedProfile);
+              await setDoc(doc(targetDb, 'users', cleanUid), migratedProfile, {
+                merge: true
+              }).catch(() => {});
+              return;
+            }
+          } catch (legacyErr) {
+            console.warn('Legacy DB check notice:', legacyErr);
+          }
+        }
+
+        const cachedFallback = getCachedUserProfile(cleanUid);
+        if (cachedFallback) {
+          onUpdate(cachedFallback);
+        } else {
+          onUpdate(null);
+        }
+      },
+      (err) => {
+        const cachedFallback = getCachedUserProfile(cleanUid);
+        if (cachedFallback) {
+          onUpdate(cachedFallback);
+        }
+        if (onError) onError(err);
+      }
+    );
+  };
+
+  startRoleBasedSubscription();
 
   return () => {
-    try {
-      userDbUnsub();
-    } catch {}
-    if (masterUnsub) {
+    cancelled = true;
+    if (activeUnsub) {
       try {
-        masterUnsub();
+        activeUnsub();
       } catch {}
     }
   };

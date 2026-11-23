@@ -114,12 +114,27 @@
         "createdAt": { "type": "object" }
       },
       "required": ["recipientId", "title", "message", "type", "read", "createdAt"]
+    },
+    "UserRole": {
+      "title": "UserRole",
+      "description": "Maps a Firebase Auth UID to their assigned role (player, publisher, or admin) in Master DB",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["player", "publisher", "admin"] },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "role"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
       "description": "User profiles"
+    },
+    "/user_roles/{userId}": {
+      "schema": { "$ref": "#/entities/UserRole" },
+      "description": "Central UID to role registry in Master DB"
     },
     "/tournaments/{tournamentId}": {
       "schema": { "$ref": "#/entities/Tournament" },

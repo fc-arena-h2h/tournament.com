@@ -1,3 +1,10 @@
+import {
+  FcLeague,
+  getLeagueByCode,
+  getLeagueLogoUrl,
+  isLeagueCode
+} from '@/src/lib/fcLeagues';
+
 export interface FcClub {
   code: string;
   name: string;
@@ -993,18 +1000,77 @@ const CLUB_MAP = new Map<string, FcClub>(
   FC_MOBILE_CLUBS.map((club) => [club.code.toUpperCase(), club])
 );
 
-export function getClubByCode(code?: string | null): FcClub | null {
-  if (!code || typeof code !== 'string') return null;
-  return CLUB_MAP.get(code.trim().toUpperCase()) || null;
+export function isClubCode(code?: string | null): boolean {
+  if (!code || typeof code !== 'string') return false;
+  return CLUB_MAP.has(code.trim().toUpperCase());
 }
 
-export function getClubLogoUrl(code?: string | null): string | null {
-  const club = getClubByCode(code);
-  if (!club) return null;
+export function getClubByCode(code?: string | null, role?: 'player' | 'publisher' | 'admin' | null): FcClub | null {
+  if (!code || typeof code !== 'string') return null;
+  const upper = code.trim().toUpperCase();
+
+  // If role is explicitly publisher or admin, only return League icons (never club icons)
+  if (role === 'publisher' || role === 'admin') {
+    const lg = getLeagueByCode(upper);
+    if (!lg) return null;
+    return {
+      code: lg.code,
+      name: lg.name,
+      shortName: lg.shortName,
+      league: lg.country,
+      country: lg.country,
+      isUnofficial: lg.isUnofficial,
+      logoFile: lg.logoFile
+    };
+  }
+
+  // If role is explicitly player, only return Club icons (never league icons)
+  if (role === 'player') {
+    return CLUB_MAP.get(upper) || null;
+  }
+
+  // Fallback when role is not passed: check Club map first, then League map
+  const club = CLUB_MAP.get(upper);
+  if (club) return club;
+  if (isLeagueCode(upper)) {
+    const lg = getLeagueByCode(upper)!;
+    return {
+      code: lg.code,
+      name: lg.name,
+      shortName: lg.shortName,
+      league: lg.country,
+      country: lg.country,
+      isUnofficial: lg.isUnofficial,
+      logoFile: lg.logoFile
+    };
+  }
+  return null;
+}
+
+export function getClubLogoUrl(code?: string | null, role?: 'player' | 'publisher' | 'admin' | null): string | null {
+  if (role === 'publisher' || role === 'admin') {
+    return getLeagueLogoUrl(code);
+  }
+  if (role === 'player') {
+    const club = code ? CLUB_MAP.get(code.trim().toUpperCase()) : null;
+    if (!club) return null;
+    const baseUrl =
+      typeof import.meta !== 'undefined' && (import.meta as any).env?.BASE_URL
+        ? (import.meta as any).env.BASE_URL
+        : '/';
+    const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+    return `${normalizedBase}${club.logoFile}`;
+  }
+  const item = getClubByCode(code);
+  if (!item) return null;
   const baseUrl =
     typeof import.meta !== 'undefined' && (import.meta as any).env?.BASE_URL
       ? (import.meta as any).env.BASE_URL
       : '/';
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-  return `${normalizedBase}${club.logoFile}`;
+  return `${normalizedBase}${item.logoFile}`;
 }
+
+export { getLeagueByCode, getLeagueLogoUrl, isLeagueCode };
+export type { FcLeague };
+

@@ -60,12 +60,23 @@ service cloud.firestore {
     function isPublisher() {
       return isSignedIn() && (
         isAdmin() || 
+        (exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.get('role', 'none') == 'publisher') ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', 'none') == 'publisher')
       );
     }
 
     // --- Entity Validations ---
+
+    function isValidUserRole(data, userId) {
+      return data.keys().hasAll(['uid', 'role'])
+        && data.keys().hasOnly(['uid', 'role', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.role in ['player', 'publisher', 'admin']
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
 
     function isValidUser(data) {
       return data.uid == request.auth.uid 
@@ -169,6 +180,20 @@ service cloud.firestore {
     }
 
     // --- Collection Matches ---
+
+    // User Role Registry in Master DB (maps UID -> 'player' | 'publisher' | 'admin')
+    match /user_roles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserRole(incoming(), userId) && (
+        incoming().role in ['player', 'publisher'] || (incoming().role == 'admin' && request.auth.token.get('email', '') == 'sperkplay@gmail.com')
+      );
+      allow update: if (isOwner(userId) && isValidId(userId) && isValidUserRole(incoming(), userId) && (
+        incoming().role == existing().role &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'role', 'uid'])
+      )) || isAdmin();
+      allow delete: if isAdmin();
+    }
 
     match /users/{userId} {
       allow get: if isSignedIn();

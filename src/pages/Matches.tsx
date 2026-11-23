@@ -1588,11 +1588,11 @@ export const MatchesPage = ({ profile }: { profile: UserProfile | null }) => {
               
               <div className="px-8 pb-10 -mt-12 relative z-10">
                 <div className="flex flex-col items-center text-center space-y-6">
-                  <div className="w-24 h-24 rounded-[2rem] bg-white p-2 shadow-xl border-4 border-white flex items-center justify-center overflow-hidden">
-                    {getClubLogoUrl(selectedPlayerProfile.clubId) ? (
+                  <div className="w-24 h-24 rounded-[2rem] logo-white-surface p-2 shadow-xl border-4 border-white flex items-center justify-center overflow-hidden">
+                    {getClubLogoUrl(selectedPlayerProfile.clubId, selectedPlayerProfile.role) ? (
                       <img
-                        src={getClubLogoUrl(selectedPlayerProfile.clubId)!}
-                        alt={getClubByCode(selectedPlayerProfile.clubId)?.name || 'Club'}
+                        src={getClubLogoUrl(selectedPlayerProfile.clubId, selectedPlayerProfile.role)!}
+                        alt={getClubByCode(selectedPlayerProfile.clubId, selectedPlayerProfile.role)?.name || 'Badge'}
                         className="w-16 h-16 object-contain"
                       />
                     ) : (
@@ -1605,15 +1605,15 @@ export const MatchesPage = ({ profile }: { profile: UserProfile | null }) => {
                       <h3 className="text-2xl font-black text-slate-800 uppercase italic tracking-tight leading-none">
                         {selectedPlayerProfile.inGameName}
                       </h3>
-                      {selectedPlayerProfile.ovr && (
+                      {selectedPlayerProfile.role === 'player' && selectedPlayerProfile.ovr && (
                         <span className="px-2 py-0.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[9px] font-black uppercase italic tracking-wider">
                           OVR {selectedPlayerProfile.ovr}
                         </span>
                       )}
                     </div>
-                    {getClubByCode(selectedPlayerProfile.clubId) && (
+                    {getClubByCode(selectedPlayerProfile.clubId, selectedPlayerProfile.role) && (
                       <span className="text-[9.5px] font-black text-indigo-600 uppercase tracking-widest block">
-                        {getClubByCode(selectedPlayerProfile.clubId)?.name}
+                        {getClubByCode(selectedPlayerProfile.clubId, selectedPlayerProfile.role)?.name}
                       </span>
                     )}
                     {(profile?.role === 'admin' || selectedPlayerProfile.email === auth.currentUser?.email) && (

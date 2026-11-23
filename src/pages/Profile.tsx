@@ -21,6 +21,10 @@ import {
   getClubByCode,
   getClubLogoUrl
 } from '@/src/lib/fcClubs';
+import {
+  FC_PUBLISHER_LEAGUES,
+  LEAGUE_REGION_FILTERS
+} from '@/src/lib/fcLeagues';
 import { signOut } from 'firebase/auth';
 import { useI18n } from '@/src/lib/i18n';
 import { useTheme } from '@/src/lib/theme';
@@ -251,9 +255,10 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
     }
   };
 
+  const isPublisherOrAdmin = effectiveRole === 'publisher' || effectiveRole === 'admin';
   const displayName = profile?.inGameName || 'Recruit';
-  const selectedClub = getClubByCode(profile?.clubId);
-  const selectedClubLogo = getClubLogoUrl(profile?.clubId);
+  const selectedClub = getClubByCode(profile?.clubId, effectiveRole);
+  const selectedClubLogo = getClubLogoUrl(profile?.clubId, effectiveRole);
   const initials = displayName
     .split(/[\s._-]+/)
     .filter(Boolean)
@@ -314,27 +319,35 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
             </div>
           </div>
 
-          {/* Center Avatar & Player Identity */}
+          {/* Center Avatar & Player/Publisher Identity */}
           <div className="flex flex-col items-center text-center space-y-4 relative z-10">
             <div className="relative">
               <div
-                onClick={() => setIsClubModalOpen(true)}
-                title="Click to select your FC Mobile Club Crest"
+                onClick={() => {
+                  setSelectedLeagueFilter('ALL');
+                  setClubSearchQuery('');
+                  setIsClubModalOpen(true);
+                }}
+                title={
+                  isPublisherOrAdmin
+                    ? 'Click to select your Football League Icon'
+                    : 'Click to select your FC Mobile Club Crest'
+                }
                 className="w-28 h-28 sm:w-32 sm:h-32 rounded-[2.4rem] p-1 bg-gradient-to-br from-indigo-500 via-purple-500 to-emerald-400 dark:from-[#ff7a45] dark:via-[#ec4899] dark:to-[#8b5cf6] shadow-xl shadow-indigo-500/15 dark:shadow-purple-500/20 cursor-pointer group/avatar active:scale-95 transition-transform"
               >
-                <div className="w-full h-full rounded-[2.15rem] bg-gradient-to-b from-white to-slate-100 dark:from-[#2b3052] dark:to-[#1e223d] flex flex-col items-center justify-center relative overflow-hidden border border-white/80 dark:border-white/15 p-3">
+                <div className="w-full h-full rounded-[2.15rem] logo-white-surface flex flex-col items-center justify-center relative overflow-hidden border border-slate-200/80 dark:border-white/30 p-3 shadow-inner">
                   {selectedClubLogo ? (
                     <img
                       src={selectedClubLogo}
-                      alt={selectedClub?.name || 'Club Crest'}
-                      className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-md group-hover/avatar:scale-105 transition-transform"
+                      alt={selectedClub?.name || (isPublisherOrAdmin ? 'League Icon' : 'Club Crest')}
+                      className="w-16 h-16 sm:w-20 sm:h-20 object-contain drop-shadow-sm group-hover/avatar:scale-105 transition-transform"
                     />
                   ) : (
                     <>
-                      <span className="text-3xl sm:text-4xl font-black italic tracking-tighter bg-clip-text text-transparent bg-gradient-to-br from-indigo-600 to-slate-900 dark:from-white dark:via-orange-100 dark:to-[#ff7a45]">
+                      <span className="text-3xl sm:text-4xl font-black italic tracking-tighter bg-clip-text text-transparent bg-gradient-to-br from-indigo-600 to-slate-900">
                         {initials}
                       </span>
-                      <span className="text-[7px] font-black uppercase tracking-[0.25em] text-slate-400 dark:text-slate-300 mt-0.5">
+                      <span className="text-[7px] font-black uppercase tracking-[0.25em] text-slate-500 mt-0.5">
                         FC ARENA
                       </span>
                     </>
@@ -343,8 +356,12 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
               </div>
               <button 
                 type="button"
-                onClick={() => setIsClubModalOpen(true)}
-                title="Select FC Club Crest"
+                onClick={() => {
+                  setSelectedLeagueFilter('ALL');
+                  setClubSearchQuery('');
+                  setIsClubModalOpen(true);
+                }}
+                title={isPublisherOrAdmin ? 'Select Football League Icon' : 'Select FC Club Crest'}
                 className="absolute -bottom-1.5 -right-1.5 w-10 h-10 rounded-xl bg-white dark:bg-[#31365c] border border-slate-200 dark:border-white/20 flex items-center justify-center text-indigo-600 dark:text-[#ff7a45] shadow-lg active:scale-95 transition-transform"
               >
                 <Camera size={17} />
@@ -705,14 +722,18 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
                 <div className="flex items-center gap-3.5 min-w-0">
                   <button
                     type="button"
-                    onClick={() => setIsClubModalOpen(true)}
+                    onClick={() => {
+                      setSelectedLeagueFilter('ALL');
+                      setClubSearchQuery('');
+                      setIsClubModalOpen(true);
+                    }}
                     className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-500 dark:from-[#ff7a45] dark:to-[#a855f7] p-0.5 shrink-0"
                   >
-                    <div className="w-full h-full rounded-[0.9rem] bg-slate-950 flex items-center justify-center text-white font-black text-base uppercase italic overflow-hidden p-1.5">
-                      {getClubLogoUrl(editData.clubId || profile?.clubId) ? (
+                    <div className="w-full h-full rounded-[0.9rem] logo-white-surface flex items-center justify-center text-slate-900 font-black text-base uppercase italic overflow-hidden p-1.5">
+                      {getClubLogoUrl(editData.clubId || profile?.clubId, effectiveRole) ? (
                         <img
-                          src={getClubLogoUrl(editData.clubId || profile?.clubId)!}
-                          alt="Club"
+                          src={getClubLogoUrl(editData.clubId || profile?.clubId, effectiveRole)!}
+                          alt={isPublisherOrAdmin ? 'League' : 'Club'}
                           className="w-full h-full object-contain"
                         />
                       ) : (
@@ -736,17 +757,21 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
                     </div>
                     <p className="text-[9px] font-bold text-slate-400 truncate mt-0.5">
                       {effectiveRole === 'player'
-                        ? `UID: ${editData.inGameUID || 'Not set'} • ${getClubByCode(editData.clubId || profile?.clubId)?.name || 'No Club Selected'}`
-                        : `League: ${editData.leagueName || 'Official Host'}`}
+                        ? `UID: ${editData.inGameUID || 'Not set'} • ${getClubByCode(editData.clubId || profile?.clubId, 'player')?.name || 'No Club Selected'}`
+                        : `League: ${editData.leagueName || 'Official Host'} • ${getClubByCode(editData.clubId || profile?.clubId, 'publisher')?.name || 'No League Icon Selected'}`}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsClubModalOpen(true)}
+                  onClick={() => {
+                    setSelectedLeagueFilter('ALL');
+                    setClubSearchQuery('');
+                    setIsClubModalOpen(true);
+                  }}
                   className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[8px] font-black uppercase tracking-wider text-cyan-300 shrink-0"
                 >
-                  Change Club
+                  {isPublisherOrAdmin ? 'Change League' : 'Change Club'}
                 </button>
               </div>
 
@@ -988,7 +1013,7 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
         document.body
       )}
 
-      {/* FC Mobile Licensed Club Crest Picker Modal */}
+      {/* Role-Specific Avatar Picker Modal: Football Leagues for Publishers vs Club Crests for Players */}
       {isClubModalOpen && createPortal(
         <div className="fixed inset-0 z-[10000] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
           <motion.div
@@ -1001,14 +1026,17 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
             <div className="px-6 pt-6 pb-4 solid-modal-header bg-white border-b border-slate-100 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3.5">
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-slate-900 dark:from-[#ff7a45] dark:to-[#8b5cf6] text-white flex items-center justify-center shadow-lg shadow-indigo-600/25 shrink-0">
-                  <Shield size={22} />
+                  {isPublisherOrAdmin ? <Award size={22} /> : <Shield size={22} />}
                 </div>
                 <div>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[8px] font-black text-emerald-700 uppercase tracking-widest">
-                    <ShieldCheck size={10} /> FC Mobile Licensed Clubs
+                    <ShieldCheck size={10} />{' '}
+                    {isPublisherOrAdmin
+                      ? 'Official & World Football Leagues'
+                      : 'FC Mobile Licensed Clubs'}
                   </span>
                   <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white uppercase italic tracking-tight mt-0.5">
-                    Select Your Club Crest
+                    {isPublisherOrAdmin ? 'Select Your League Icon' : 'Select Your Club Crest'}
                   </h2>
                 </div>
               </div>
@@ -1022,13 +1050,17 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
               </button>
             </div>
 
-            {/* Search & League Filter Bar */}
+            {/* Search & Category Filter Bar */}
             <div className="px-6 pt-4 pb-3 bg-slate-50/80 dark:bg-[#14172b] border-b border-slate-100 dark:border-white/10 space-y-3 shrink-0">
               <div className="relative">
                 <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Search club or country (e.g. Bangladesh, India, Real Madrid)..."
+                  placeholder={
+                    isPublisherOrAdmin
+                      ? 'Search league or country (e.g. Champions League, Premier League, Bangladesh)...'
+                      : 'Search club or country (e.g. Bangladesh, India, Real Madrid)...'
+                  }
                   value={clubSearchQuery}
                   onChange={(e) => setClubSearchQuery(e.target.value)}
                   className="w-full h-11 pl-11 pr-9 rounded-2xl bg-white dark:bg-[#1d213b] border border-slate-200 dark:border-white/15 text-xs font-bold text-slate-800 dark:text-white placeholder:text-slate-400 outline-none focus:border-indigo-500"
@@ -1045,7 +1077,7 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
               </div>
 
               <div className="flex overflow-x-auto gap-1.5 pb-1 no-scrollbar">
-                {CLUB_LEAGUE_FILTERS.map((lg) => (
+                {(isPublisherOrAdmin ? LEAGUE_REGION_FILTERS : CLUB_LEAGUE_FILTERS).map((lg) => (
                   <button
                     key={lg}
                     type="button"
@@ -1057,172 +1089,311 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
                         : "bg-white dark:bg-white/5 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-white/10 hover:bg-slate-100"
                     )}
                   >
-                    {lg === 'ALL' ? 'All Clubs' : lg}
+                    {lg === 'ALL'
+                      ? isPublisherOrAdmin
+                        ? 'All Leagues'
+                        : 'All Clubs'
+                      : lg}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Scrollable Grid of Licensed & Unofficial Clubs */}
+            {/* Scrollable Grid */}
             <div className="p-5 overflow-y-auto custom-scrollbar flex-1 space-y-6">
-              {(() => {
-                const q = clubSearchQuery.trim().toLowerCase();
-                const filteredClubs = FC_MOBILE_CLUBS.filter((club) => {
-                  const matchesLeague =
-                    selectedLeagueFilter === 'ALL'
-                      ? true
-                      : selectedLeagueFilter === 'Unofficial'
-                        ? Boolean(club.isUnofficial)
-                        : selectedLeagueFilter === 'National Clubs'
-                          ? Boolean(club.isNational)
-                          : !club.isUnofficial && !club.isNational && club.league === selectedLeagueFilter;
-                  const matchesQuery =
-                    !q ||
-                    club.name.toLowerCase().includes(q) ||
-                    club.shortName.toLowerCase().includes(q) ||
-                    club.league.toLowerCase().includes(q) ||
-                    (club.country && club.country.toLowerCase().includes(q)) ||
-                    club.code.toLowerCase().includes(q);
-                  return matchesLeague && matchesQuery;
-                });
+              {isPublisherOrAdmin ? (
+                (() => {
+                  const q = clubSearchQuery.trim().toLowerCase();
+                  const filteredLeagues = FC_PUBLISHER_LEAGUES.filter((lg) => {
+                    const matchesFilter =
+                      selectedLeagueFilter === 'ALL'
+                        ? true
+                        : selectedLeagueFilter === 'Official Leagues'
+                          ? !lg.isUnofficial
+                          : selectedLeagueFilter === 'Unofficial Leagues'
+                            ? Boolean(lg.isUnofficial)
+                            : lg.region === selectedLeagueFilter;
+                    const matchesQuery =
+                      !q ||
+                      lg.name.toLowerCase().includes(q) ||
+                      lg.shortName.toLowerCase().includes(q) ||
+                      lg.country.toLowerCase().includes(q) ||
+                      lg.region.toLowerCase().includes(q) ||
+                      lg.code.toLowerCase().includes(q);
+                    return matchesFilter && matchesQuery;
+                  });
 
-                if (filteredClubs.length === 0) {
-                  return (
-                    <div className="py-12 text-center space-y-2">
-                      <p className="text-xs font-black text-slate-400 uppercase tracking-widest italic">
-                        No matching clubs found
-                      </p>
-                    </div>
-                  );
-                }
+                  if (filteredLeagues.length === 0) {
+                    return (
+                      <div className="py-12 text-center space-y-2">
+                        <p className="text-xs font-black text-slate-400 uppercase tracking-widest italic">
+                          No matching football leagues found
+                        </p>
+                      </div>
+                    );
+                  }
 
-                const officialClubs = filteredClubs.filter((c) => !c.isUnofficial && !c.isNational);
-                const unofficialClubs = filteredClubs.filter((c) => c.isUnofficial);
-                const nationalClubs = filteredClubs.filter((c) => c.isNational);
-                const activeClubCode = (editData.clubId || profile?.clubId || '').toUpperCase();
+                  const officialLeagues = filteredLeagues.filter((l) => !l.isUnofficial);
+                  const unofficialLeagues = filteredLeagues.filter((l) => l.isUnofficial);
+                  const activeLeagueCode = (editData.clubId || profile?.clubId || '').toUpperCase();
 
-                const renderClubCard = (club: typeof FC_MOBILE_CLUBS[number]) => {
-                  const isSelected = activeClubCode === club.code;
-                  const logoUrl = getClubLogoUrl(club.code);
-                  return (
-                    <button
-                      key={club.code}
-                      type="button"
-                      disabled={isSavingClub}
-                      onClick={() => handleSelectClub(club.code)}
-                      className={cn(
-                        "p-3 rounded-2xl flex flex-col items-center text-center gap-2 transition-all border-2 relative group active:scale-95",
-                        isSelected
-                          ? "bg-indigo-50/90 dark:bg-indigo-500/20 border-indigo-600 dark:border-[#ff7a45] shadow-md"
-                          : "bg-slate-50/80 dark:bg-[#1b1f38]/80 border-slate-200/70 dark:border-white/10 hover:border-indigo-300 dark:hover:border-white/25 hover:bg-white"
-                      )}
-                    >
-                      {isSelected && (
-                        <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-indigo-600 dark:bg-[#ff7a45] text-white flex items-center justify-center shadow-xs">
-                          <CheckCircle size={12} />
-                        </div>
-                      )}
-                      <div className="w-14 h-14 rounded-xl bg-white dark:bg-white/95 border border-slate-100 dark:border-white/20 flex items-center justify-center p-2 shadow-xs">
-                        {logoUrl && (
-                          <img
-                            src={logoUrl}
-                            alt={club.name}
-                            loading="lazy"
-                            className="w-full h-full object-contain group-hover:scale-110 transition-transform"
-                          />
+                  const renderLeagueCard = (lg: typeof FC_PUBLISHER_LEAGUES[number]) => {
+                    const isSelected = activeLeagueCode === lg.code;
+                    const logoUrl = getClubLogoUrl(lg.code, 'publisher');
+                    return (
+                      <button
+                        key={lg.code}
+                        type="button"
+                        disabled={isSavingClub}
+                        onClick={() => handleSelectClub(lg.code)}
+                        className={cn(
+                          "p-3 rounded-2xl flex flex-col items-center text-center gap-2 transition-all border-2 relative group active:scale-95",
+                          isSelected
+                            ? "bg-indigo-50/90 dark:bg-indigo-500/20 border-indigo-600 dark:border-[#ff7a45] shadow-md"
+                            : "bg-slate-50/80 dark:bg-[#1b1f38]/80 border-slate-200/70 dark:border-white/10 hover:border-indigo-300 dark:hover:border-white/25 hover:bg-white"
                         )}
-                      </div>
-                      <div className="space-y-0.5 w-full min-w-0">
-                        <span className="text-[9.5px] font-black text-slate-900 dark:text-white uppercase tracking-tight line-clamp-1 block">
-                          {club.name}
-                        </span>
-                        <span className="text-[7.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider truncate block">
-                          {club.league}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                };
+                      >
+                        {isSelected && (
+                          <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-indigo-600 dark:bg-[#ff7a45] text-white flex items-center justify-center shadow-xs">
+                            <CheckCircle size={12} />
+                          </div>
+                        )}
+                        <div className="w-14 h-14 rounded-xl logo-white-surface border border-slate-100 dark:border-white/20 flex items-center justify-center p-2 shadow-xs">
+                          {logoUrl && (
+                            <img
+                              src={logoUrl}
+                              alt={lg.name}
+                              loading="lazy"
+                              className="w-full h-full object-contain group-hover:scale-110 transition-transform"
+                            />
+                          )}
+                        </div>
+                        <div className="space-y-0.5 w-full min-w-0">
+                          <span className="text-[9.5px] font-black text-slate-900 dark:text-white uppercase tracking-tight line-clamp-1 block">
+                            {lg.name}
+                          </span>
+                          <span className="text-[7.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider truncate block">
+                            {lg.country}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  };
 
-                return (
-                  <div className="space-y-6">
-                    {officialClubs.length > 0 && (
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between px-1">
-                          <div className="flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 dark:text-slate-200">
-                              Official FC Mobile Clubs
+                  return (
+                    <div className="space-y-6">
+                      {officialLeagues.length > 0 && (
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between px-1">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 dark:text-slate-200">
+                                  Official FC Mobile Leagues
+                                </span>
+                              </div>
+                              <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 ml-4">
+                                EA SPORTS FC Mobile Licensed Competitions
+                              </p>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-[8px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
+                              {officialLeagues.length} Leagues
                             </span>
                           </div>
-                          <span className="text-[8.5px] font-black uppercase tracking-wider text-slate-400">
-                            {officialClubs.length} Clubs
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                            {officialLeagues.map(renderLeagueCard)}
+                          </div>
+                        </div>
+                      )}
+
+                      {unofficialLeagues.length > 0 && (
+                        <div className={cn("space-y-3", officialLeagues.length > 0 && "pt-5 border-t border-slate-200/80 dark:border-white/12")}>
+                          <div className="flex items-center justify-between px-1">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                                <span className="text-[10.5px] font-black uppercase tracking-[0.2em] text-amber-600 dark:text-amber-400 italic">
+                                  Unofficial Leagues
+                                </span>
+                              </div>
+                              <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 ml-4">
+                                Bangladesh • South Asia • Asia • Americas • Africa & World Cups
+                              </p>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-lg bg-amber-500/12 border border-amber-500/25 text-[8px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                              {unofficialLeagues.length} Leagues
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                            {unofficialLeagues.map(renderLeagueCard)}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
+              ) : (
+                (() => {
+                  const q = clubSearchQuery.trim().toLowerCase();
+                  const filteredClubs = FC_MOBILE_CLUBS.filter((club) => {
+                    const matchesLeague =
+                      selectedLeagueFilter === 'ALL'
+                        ? true
+                        : selectedLeagueFilter === 'Unofficial'
+                          ? Boolean(club.isUnofficial)
+                          : selectedLeagueFilter === 'National Clubs'
+                            ? Boolean(club.isNational)
+                            : !club.isUnofficial && !club.isNational && club.league === selectedLeagueFilter;
+                    const matchesQuery =
+                      !q ||
+                      club.name.toLowerCase().includes(q) ||
+                      club.shortName.toLowerCase().includes(q) ||
+                      club.league.toLowerCase().includes(q) ||
+                      (club.country && club.country.toLowerCase().includes(q)) ||
+                      club.code.toLowerCase().includes(q);
+                    return matchesLeague && matchesQuery;
+                  });
+
+                  if (filteredClubs.length === 0) {
+                    return (
+                      <div className="py-12 text-center space-y-2">
+                        <p className="text-xs font-black text-slate-400 uppercase tracking-widest italic">
+                          No matching clubs found
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  const officialClubs = filteredClubs.filter((c) => !c.isUnofficial && !c.isNational);
+                  const unofficialClubs = filteredClubs.filter((c) => c.isUnofficial);
+                  const nationalClubs = filteredClubs.filter((c) => c.isNational);
+                  const activeClubCode = (editData.clubId || profile?.clubId || '').toUpperCase();
+
+                  const renderClubCard = (club: typeof FC_MOBILE_CLUBS[number]) => {
+                    const isSelected = activeClubCode === club.code;
+                    const logoUrl = getClubLogoUrl(club.code, 'player');
+                    return (
+                      <button
+                        key={club.code}
+                        type="button"
+                        disabled={isSavingClub}
+                        onClick={() => handleSelectClub(club.code)}
+                        className={cn(
+                          "p-3 rounded-2xl flex flex-col items-center text-center gap-2 transition-all border-2 relative group active:scale-95",
+                          isSelected
+                            ? "bg-indigo-50/90 dark:bg-indigo-500/20 border-indigo-600 dark:border-[#ff7a45] shadow-md"
+                            : "bg-slate-50/80 dark:bg-[#1b1f38]/80 border-slate-200/70 dark:border-white/10 hover:border-indigo-300 dark:hover:border-white/25 hover:bg-white"
+                        )}
+                      >
+                        {isSelected && (
+                          <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-indigo-600 dark:bg-[#ff7a45] text-white flex items-center justify-center shadow-xs">
+                            <CheckCircle size={12} />
+                          </div>
+                        )}
+                        <div className="w-14 h-14 rounded-xl logo-white-surface border border-slate-100 dark:border-white/20 flex items-center justify-center p-2 shadow-xs">
+                          {logoUrl && (
+                            <img
+                              src={logoUrl}
+                              alt={club.name}
+                              loading="lazy"
+                              className="w-full h-full object-contain group-hover:scale-110 transition-transform"
+                            />
+                          )}
+                        </div>
+                        <div className="space-y-0.5 w-full min-w-0">
+                          <span className="text-[9.5px] font-black text-slate-900 dark:text-white uppercase tracking-tight line-clamp-1 block">
+                            {club.name}
+                          </span>
+                          <span className="text-[7.5px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider truncate block">
+                            {club.league}
                           </span>
                         </div>
-                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-                          {officialClubs.map(renderClubCard)}
-                        </div>
-                      </div>
-                    )}
+                      </button>
+                    );
+                  };
 
-                    {unofficialClubs.length > 0 && (
-                      <div className={cn("space-y-3", officialClubs.length > 0 && "pt-5 border-t border-slate-200/80 dark:border-white/12")}>
-                        <div className="flex items-center justify-between px-1">
-                          <div>
+                  return (
+                    <div className="space-y-6">
+                      {officialClubs.length > 0 && (
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between px-1">
                             <div className="flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full bg-amber-500" />
-                              <span className="text-[10.5px] font-black uppercase tracking-[0.2em] text-amber-600 dark:text-amber-400 italic">
-                                Unofficial Clubs
+                              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 dark:text-slate-200">
+                                Official FC Mobile Clubs
                               </span>
                             </div>
-                            <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 ml-4">
-                              Bangladesh • India • Indonesia • Japan • Malaysia & Global
-                            </p>
+                            <span className="text-[8.5px] font-black uppercase tracking-wider text-slate-400">
+                              {officialClubs.length} Clubs
+                            </span>
                           </div>
-                          <span className="px-2 py-0.5 rounded-lg bg-amber-500/12 border border-amber-500/25 text-[8px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-300">
-                            {unofficialClubs.length} Clubs
-                          </span>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                            {officialClubs.map(renderClubCard)}
+                          </div>
                         </div>
-                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-                          {unofficialClubs.map(renderClubCard)}
-                        </div>
-                      </div>
-                    )}
+                      )}
 
-                    {nationalClubs.length > 0 && (
-                      <div className={cn("space-y-3", (officialClubs.length > 0 || unofficialClubs.length > 0) && "pt-5 border-t border-slate-200/80 dark:border-white/12")}>
-                        <div className="flex items-center justify-between px-1">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full bg-cyan-500" />
-                              <span className="text-[10.5px] font-black uppercase tracking-[0.2em] text-cyan-600 dark:text-cyan-400 italic">
-                                National Clubs
-                              </span>
+                      {unofficialClubs.length > 0 && (
+                        <div className={cn("space-y-3", officialClubs.length > 0 && "pt-5 border-t border-slate-200/80 dark:border-white/12")}>
+                          <div className="flex items-center justify-between px-1">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                                <span className="text-[10.5px] font-black uppercase tracking-[0.2em] text-amber-600 dark:text-amber-400 italic">
+                                  Unofficial Clubs
+                                </span>
+                              </div>
+                              <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 ml-4">
+                                Bangladesh • India • Indonesia • Japan • Malaysia & Global
+                              </p>
                             </div>
-                            <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 ml-4">
-                              World & Asian National Football Teams
-                            </p>
+                            <span className="px-2 py-0.5 rounded-lg bg-amber-500/12 border border-amber-500/25 text-[8px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-300">
+                              {unofficialClubs.length} Clubs
+                            </span>
                           </div>
-                          <span className="px-2 py-0.5 rounded-lg bg-cyan-500/12 border border-cyan-500/25 text-[8px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-300">
-                            {nationalClubs.length} Teams
-                          </span>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                            {unofficialClubs.map(renderClubCard)}
+                          </div>
                         </div>
-                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-                          {nationalClubs.map(renderClubCard)}
+                      )}
+
+                      {nationalClubs.length > 0 && (
+                        <div className={cn("space-y-3", (officialClubs.length > 0 || unofficialClubs.length > 0) && "pt-5 border-t border-slate-200/80 dark:border-white/12")}>
+                          <div className="flex items-center justify-between px-1">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-cyan-500" />
+                                <span className="text-[10.5px] font-black uppercase tracking-[0.2em] text-cyan-600 dark:text-cyan-400 italic">
+                                  National Clubs
+                                </span>
+                              </div>
+                              <p className="text-[8px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 ml-4">
+                                World & Asian National Football Teams
+                              </p>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-lg bg-cyan-500/12 border border-cyan-500/25 text-[8px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-300">
+                              {nationalClubs.length} Teams
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                            {nationalClubs.map(renderClubCard)}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
+                      )}
+                    </div>
+                  );
+                })()
+              )}
             </div>
 
             {/* Footer */}
             <div className="px-6 py-4 solid-modal-header bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3 shrink-0">
               <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                Tap any club crest to set as your profile picture
+                {isPublisherOrAdmin
+                  ? 'Tap any league icon to set as your publisher profile picture'
+                  : 'Tap any club crest to set as your profile picture'}
               </span>
-              {profile?.clubId && (
+              {selectedClub && (
                 <button
                   type="button"
                   disabled={isSavingClub}
