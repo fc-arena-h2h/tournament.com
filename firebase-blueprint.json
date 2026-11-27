@@ -16,6 +16,9 @@
         "leagueMessengerGroupLink": { "type": "string", "maxLength": 200 },
         "whatsappNumber": { "type": "string", "maxLength": 40 },
         "phone": { "type": "string", "maxLength": 40 },
+        "ovr": { "type": "string", "maxLength": 10 },
+        "clubId": { "type": "string", "maxLength": 100 },
+        "profileCompleted": { "type": "boolean" },
         "pushEnabled": { "type": "boolean" },
         "fcmTokens": { "type": "array", "items": { "type": "string" } },
         "themePreference": { "type": "string", "enum": ["light", "dark"] },
@@ -34,7 +37,6 @@
         "organizerName": { "type": "string", "maxLength": 100 },
         "organizationName": { "type": "string", "maxLength": 100 },
         "publisherName": { "type": "string", "maxLength": 100 },
-        "publisherId": { "type": "string" },
         "publisherId": { "type": "string" },
         "format": { "type": "string", "enum": ["group_knockout", "knockout"] },
         "entryType": { "type": "string", "enum": ["public", "invited"] },
@@ -114,27 +116,12 @@
         "createdAt": { "type": "object" }
       },
       "required": ["recipientId", "title", "message", "type", "read", "createdAt"]
-    },
-    "UserRole": {
-      "title": "UserRole",
-      "description": "Maps a Firebase Auth UID to their assigned role (player, publisher, or admin) in Master DB",
-      "type": "object",
-      "properties": {
-        "uid": { "type": "string", "maxLength": 128 },
-        "role": { "type": "string", "enum": ["player", "publisher", "admin"] },
-        "updatedAt": { "type": "string", "maxLength": 64 }
-      },
-      "required": ["uid", "role"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
-      "description": "User profiles"
-    },
-    "/user_roles/{userId}": {
-      "schema": { "$ref": "#/entities/UserRole" },
-      "description": "Central UID to role registry in Master DB"
+      "description": "Admin and legacy user profiles"
     },
     "/tournaments/{tournamentId}": {
       "schema": { "$ref": "#/entities/Tournament" },

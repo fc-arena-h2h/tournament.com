@@ -20,6 +20,7 @@ import { Reveal } from '@/src/components/ui/Reveal';
 import { FootballTacticsAnimation } from '@/src/components/ui/FootballTacticsAnimation';
 import { getClubByCode, getClubLogoUrl } from '@/src/lib/fcClubs';
 import { getDemoTournaments, getDemoMatches } from '@/src/lib/localTournaments';
+import { auth } from '@/src/lib/firebase';
 import {
   subscribeToAllTournamentsAcrossShards,
   subscribeToUserRegistrationsAcrossShards,
@@ -31,12 +32,14 @@ interface ArenaProps {
   onNavigate: (tab: any) => void;
   onEnterTournament: (tournament: any) => void;
   onOpenWallet?: () => void;
+  onOpenSetupProfile?: () => void;
 }
 
 export const ArenaPage: React.FC<ArenaProps> = ({
   profile,
   onNavigate,
-  onEnterTournament
+  onEnterTournament,
+  onOpenSetupProfile
 }) => {
   const [recentResults, setRecentResults] = useState<any[]>([]);
   const [allTournaments, setAllTournaments] = useState<any[]>([]);
@@ -46,15 +49,21 @@ export const ArenaPage: React.FC<ArenaProps> = ({
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const joinedIdsRef = useRef<string[]>([]);
 
+  const activeUid = profile?.uid || auth.currentUser?.uid || '';
+  const isProfileUnsetup =
+    !profile ||
+    (!profile.profileCompleted &&
+      (!profile.inGameName?.trim() || !profile.fbUrl?.trim()));
+
   useEffect(() => {
-    if (!profile?.uid) return;
+    if (!activeUid) return;
 
     // 1. Subscribe to recent matches across all Shards (Gariena1 + FC Tournament + Master)
     const unsubMatches = subscribeToMatchesAcrossShards(
-      { participantId: profile.uid, maxPerShard: 15 },
+      { participantId: activeUid, maxPerShard: 15 },
       (officialMatches) => {
         const localDemos = getDemoTournaments().filter(
-          (dt) => dt.publisherId === profile.uid
+          (dt) => dt.publisherId === activeUid
         );
         const allDemoMatches: any[] = [];
         localDemos.forEach((dt) => {
@@ -82,7 +91,7 @@ export const ArenaPage: React.FC<ArenaProps> = ({
 
     // 2. Subscribe to user registrations across all Shards
     const unsubRegs = subscribeToUserRegistrationsAcrossShards(
-      profile.uid,
+      activeUid,
       (regs) => {
         const ids = regs.map((r) => r.tournamentId).filter(Boolean);
         joinedIdsRef.current = ids;
@@ -103,15 +112,15 @@ export const ArenaPage: React.FC<ArenaProps> = ({
       unsubRegs();
       unsubTournaments();
     };
-  }, [profile?.uid]);
+  }, [activeUid]);
 
   // Compute Featured Tournaments whenever allTournaments or joinedTournamentIds change
   useEffect(() => {
-    if (!profile?.uid) return;
+    if (!activeUid) return;
     let filtered = allTournaments.filter(
       (t) =>
         joinedTournamentIds.includes(t.id) ||
-        t.publisherId === profile.uid ||
+        t.publisherId === activeUid ||
         t.status === 'open'
     );
 
@@ -120,11 +129,11 @@ export const ArenaPage: React.FC<ArenaProps> = ({
     }
 
     const localDemos = getDemoTournaments().filter(
-      (dt) => dt.publisherId === profile.uid
+      (dt) => dt.publisherId === activeUid
     );
     const mergedTournaments = [...localDemos, ...filtered];
     setFeaturedTournaments(mergedTournaments.slice(0, 3));
-  }, [allTournaments, joinedTournamentIds, profile?.uid]);
+  }, [allTournaments, joinedTournamentIds, activeUid]);
 
   // Instant Search across all Shards using locally synced + cached multi-shard tournaments
   useEffect(() => {
@@ -232,6 +241,47 @@ export const ArenaPage: React.FC<ArenaProps> = ({
         </Reveal>
       </div>
 
+      {/* Compact Dashboard Setup Profile Notification Banner */}
+      {isProfileUnsetup && (
+        <Reveal direction="right" delay={50}>
+          <div
+            onClick={() => (onOpenSetupProfile ? onOpenSetupProfile() : onNavigate('profile'))}
+            className="cursor-pointer p-4 sm:p-5 rounded-[1.8rem] bg-gradient-to-r from-amber-50 via-orange-50/90 to-indigo-50/70 dark:from-[#26203a] dark:via-[#221d36] dark:to-[#1a223b] border-2 border-amber-300/80 dark:border-amber-400/35 shadow-lg flex items-center justify-between gap-3 hover:brightness-[0.99] active:scale-[0.99] transition-all"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-amber-500/20 dark:bg-amber-500/20 border border-amber-400/40 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <UserIcon size={20} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                  <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white uppercase italic tracking-wide truncate">
+                    Setup Your Profile
+                  </h4>
+                </div>
+                <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
+                  Choose Player or Publisher role to join tournaments or host events.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onOpenSetupProfile) {
+                  onOpenSetupProfile();
+                } else {
+                  onNavigate('profile');
+                }
+              }}
+              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[9.5px] uppercase tracking-widest shrink-0 shadow-sm active:scale-95 transition-all"
+            >
+              Setup Now
+            </button>
+          </div>
+        </Reveal>
+      )}
+
       {/* Hero Banner - FC Mobile Styled */}
       <Reveal direction="right" delay={100}>
         <div className="nm-flat rounded-[2.5rem] p-3 sm:p-4 border-2 border-white dark:border-white/18 dark:!bg-[#1b1f3a]/85">
@@ -319,7 +369,7 @@ export const ArenaPage: React.FC<ArenaProps> = ({
               <div className="space-y-1.5 sm:space-y-2 min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 truncate">
                   <h2 className="text-lg sm:text-2xl font-black text-[#0f172a] dark:text-white uppercase italic tracking-tight truncate leading-tight">
-                    {profile?.inGameName || 'Player Name'}
+                    {profile?.inGameName || (isProfileUnsetup ? 'New Challenger' : 'Player Name')}
                   </h2>
                   {profile?.inGameName &&
                     ((profile?.role === 'publisher' || profile?.role === 'admin')
@@ -355,7 +405,9 @@ export const ArenaPage: React.FC<ArenaProps> = ({
                       className="text-emerald-600 dark:text-emerald-300 shrink-0"
                     />
                     <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider">
-                      {profile?.role === 'admin'
+                      {isProfileUnsetup
+                        ? 'Profile Setup Needed'
+                        : profile?.role === 'admin'
                         ? 'Admin'
                         : profile?.role === 'publisher'
                         ? 'Publisher'
@@ -365,7 +417,7 @@ export const ArenaPage: React.FC<ArenaProps> = ({
                   <div className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-500/22 border border-amber-100/80 dark:border-amber-400/35 text-amber-700 dark:text-amber-200 flex items-center gap-1 shadow-xs">
                     <Flame size={10} className="text-amber-500 dark:text-amber-300 fill-amber-500 shrink-0" />
                     <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider">
-                      Ready to Play
+                      {isProfileUnsetup ? 'Browse Only' : 'Ready to Play'}
                     </span>
                   </div>
                 </div>

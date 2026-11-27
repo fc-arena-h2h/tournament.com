@@ -25,7 +25,6 @@ export const AuthPage = () => {
   const [isSignUp, setIsSignUp] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [resetSent, setResetSent] = useState(false);
-  const [role, setRole] = useState<'player' | 'publisher'>('player');
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
@@ -155,10 +154,6 @@ export const AuthPage = () => {
         }
 
         const isSystemAdmin = isSystemAdminEmail(cleanEmail);
-        const effectiveRole: 'player' | 'publisher' | 'admin' = isSystemAdmin ? 'admin' : role;
-
-        // Save the chosen role immediately before Firebase Auth triggers onAuthStateChanged
-        saveSelectedUserRole(effectiveRole, cleanEmail);
 
         const userCredential = await createUserWithEmailAndPassword(
           auth,
@@ -167,39 +162,36 @@ export const AuthPage = () => {
         );
         const user = userCredential.user;
 
-        // Immediately bind role & initial profile in local cache with the 28-char UID
-        saveSelectedUserRole(effectiveRole, cleanEmail, user.uid);
-        const initialProfile = {
-          uid: user.uid,
-          email: user.email?.toLowerCase() || cleanEmail,
-          role: effectiveRole,
-          inGameName: '',
-          inGameUID: '',
-          fbUrl: '',
-          messengerLink: '',
-          leagueMessengerGroupLink: '',
-          whatsappNumber: '',
-          leagueName: '',
-          profileCompleted: false,
-          createdAt: new Date().toISOString()
-        };
-        setCachedUserProfile(user.uid, initialProfile);
-
-        try {
-          sessionStorage.setItem('fc_arena_open_profile_after_signup', '1');
-        } catch {}
-
-        // Send verification email in background without blocking profile storage
+        // Send verification email in background without blocking entry into the app
         sendEmailVerification(user).catch(() => {});
 
-        // Save Admin in 1st DB (Master DB), or Player/Publisher in 2nd DB (sperk-play User DB)
-        await saveUserProfileToDb(user.uid, initialProfile, {
-          isAdmin: isSystemAdmin,
-          email: cleanEmail,
-          merge: false
-        }).catch((dbErr) => {
-          console.warn('Initial profile write notice (will complete on SetupProfile):', dbErr);
-        });
+        // Only bootstrap Master DB profile automatically for the system admin account.
+        // Regular users enter the app immediately without a role and choose Player or Publisher during Setup Profile.
+        if (isSystemAdmin) {
+          saveSelectedUserRole('admin', cleanEmail, user.uid);
+          const adminProfile = {
+            uid: user.uid,
+            email: user.email?.toLowerCase() || cleanEmail,
+            role: 'admin' as const,
+            inGameName: '',
+            inGameUID: '',
+            fbUrl: '',
+            messengerLink: '',
+            leagueMessengerGroupLink: '',
+            whatsappNumber: '',
+            leagueName: 'FC Arena Official',
+            profileCompleted: false,
+            createdAt: new Date().toISOString()
+          };
+          setCachedUserProfile(user.uid, adminProfile);
+          await saveUserProfileToDb(user.uid, adminProfile, {
+            isAdmin: true,
+            email: cleanEmail,
+            merge: false
+          }).catch((dbErr) => {
+            console.warn('Admin initial profile notice:', dbErr);
+          });
+        }
       } else {
         if (!formData.email.trim() || !formData.password) {
           throw new Error('Please enter email and password.');
@@ -370,31 +362,6 @@ export const AuthPage = () => {
                   exit={{ opacity: 0, x: 20 }}
                   className="space-y-8 relative z-10"
                 >
-                  {isSignUp && (
-                    <div className="auth-role-track flex bg-slate-100 p-1.5 rounded-[1.8rem] border border-slate-200 overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => setRole('player')}
-                        className={cn(
-                          "flex-1 py-3 text-[10px] font-black uppercase tracking-[0.2em] rounded-[1.3rem] transition-all relative z-10",
-                          role === 'player' ? "bg-white text-indigo-600 shadow-md auth-role-active" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                        )}
-                      >
-                        Player
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRole('publisher')}
-                        className={cn(
-                          "flex-1 py-3 text-[10px] font-black uppercase tracking-[0.2em] rounded-[1.3rem] transition-all relative z-10",
-                          role === 'publisher' ? "bg-white text-indigo-600 shadow-md auth-role-active" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                        )}
-                      >
-                        Host
-                      </button>
-                    </div>
-                  )}
-
                   <form onSubmit={handleSubmit} className="space-y-6">
                     {error && (
                       <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 dark:text-rose-300 text-[10px] font-black uppercase tracking-widest text-center">
@@ -531,7 +498,7 @@ export const AuthPage = () => {
                           <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-white/5 border border-indigo-100 dark:border-white/10 flex items-start gap-2.5">
                             <CheckCircle2 size={15} className="text-indigo-500 dark:text-cyan-400 shrink-0 mt-0.5" />
                             <p className="text-[9.5px] font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-                              Quick Registration: Create your <span className="font-black uppercase text-indigo-600 dark:text-cyan-300">{role === 'player' ? 'Player' : 'Host'}</span> account with Email & Password now, then complete your profile details inside the <span className="font-black uppercase text-indigo-600 dark:text-cyan-300">Profile</span> tab after login.
+                              Quick Registration: Create your account with Email &amp; Password to browse the arena right away, then choose <span className="font-black uppercase text-indigo-600 dark:text-cyan-300">Player</span> or <span className="font-black uppercase text-indigo-600 dark:text-cyan-300">Publisher</span> in <span className="font-black uppercase text-indigo-600 dark:text-cyan-300">Setup Profile</span> whenever you&apos;re ready.
                             </p>
                           </div>
                         </motion.div>

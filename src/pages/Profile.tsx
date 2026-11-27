@@ -36,9 +36,10 @@ import { APP_VERSION } from '@/src/lib/constants';
 interface ProfileProps {
   user: any;
   profile: UserProfile | null;
+  onOpenSetupProfile?: () => void;
 }
 
-export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => {
+export const ProfilePage = ({ user, profile: initialProfile, onOpenSetupProfile }: ProfileProps) => {
   const { t } = useI18n();
   const { theme, isDark, setTheme } = useTheme();
   const [profile, setProfile] = useState<UserProfile | null>(initialProfile);
@@ -66,51 +67,32 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
   });
 
   useEffect(() => {
+    setProfile(initialProfile);
+  }, [initialProfile]);
+
+  useEffect(() => {
     if (!user) return;
     const unsub = subscribeToUserProfile(user.uid, user.email, (pData) => {
-      if (pData) {
-        setProfile(pData);
-      }
+      setProfile(pData);
     });
     return () => unsub();
   }, [user]);
 
   const effectiveRole: 'player' | 'publisher' | 'admin' =
-    profile?.role || getSavedUserRole(user?.uid, user?.email);
+    profile?.role || getSavedUserRole(user?.uid, user?.email) || 'player';
+
+  const isUnsetupAccount =
+    !profile ||
+    (!profile.profileCompleted &&
+      (!profile.inGameName?.trim() || !profile.fbUrl?.trim()));
 
   const isProfileIncomplete =
+    !isUnsetupAccount &&
     Boolean(profile) &&
     (!profile?.inGameName?.trim() ||
       !profile?.fbUrl?.trim() ||
       (effectiveRole === 'player' && !profile?.inGameUID?.trim()) ||
       (effectiveRole === 'publisher' && !profile?.leagueName?.trim()));
-
-  // Auto-open Edit Profile modal right after new account registration
-  useEffect(() => {
-    if (!profile) return;
-    try {
-      const shouldOpen = sessionStorage.getItem('fc_arena_open_profile_after_signup');
-      if (shouldOpen === '1') {
-        sessionStorage.removeItem('fc_arena_open_profile_after_signup');
-        setEditData({
-          inGameName: profile.inGameName || '',
-          inGameUID: profile.inGameUID || '',
-          ovr: profile.ovr || '',
-          clubId: profile.clubId || '',
-          fbUrl: profile.fbUrl || '',
-          messengerLink: profile.messengerLink || '',
-          leagueMessengerGroupLink: profile.leagueMessengerGroupLink || '',
-          phone: profile.phone || '',
-          whatsappNumber: profile.whatsappNumber || '',
-          leagueName: profile.leagueName || '',
-        });
-        setSaveError('');
-        setUidHint('');
-        setOvrHint('');
-        setIsEditing(true);
-      }
-    } catch {}
-  }, [profile]);
 
   const validateFacebookLink = (rawUrl: string): { valid: boolean; message: string } => {
     const trimmed = rawUrl.trim();
@@ -265,6 +247,121 @@ export const ProfilePage = ({ user, profile: initialProfile }: ProfileProps) => 
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join('') || 'FC';
+
+  if (isUnsetupAccount) {
+    return (
+      <div className="space-y-7 pt-2 pb-10">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="space-y-7"
+        >
+          {/* Setup Your Profile Empty-State Card */}
+          <div className="nm-flat rounded-[2.5rem] p-6 sm:p-8 space-y-6 relative overflow-hidden border border-white/60 dark:border-white/15 text-center">
+            <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-gradient-to-bl from-amber-500/15 via-indigo-500/10 to-transparent dark:from-[#ff7a45]/25 dark:via-[#a855f7]/20 blur-2xl pointer-events-none" />
+            <div className="w-20 h-20 mx-auto rounded-[2rem] nm-inset flex items-center justify-center text-amber-500 dark:text-[#ff7a45] relative z-10">
+              <User size={36} />
+            </div>
+
+            <div className="space-y-2 relative z-10">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-300">
+                <AlertCircle size={12} />
+                <span className="text-[8.5px] font-black uppercase tracking-widest">
+                  Profile Setup Pending
+                </span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white uppercase italic tracking-tight">
+                Setup Your Profile
+              </h2>
+              {user?.email && (
+                <div className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-300">
+                  <Mail size={12} className="text-slate-400" />
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider">
+                    {user.email}
+                  </span>
+                </div>
+              )}
+              <p className="text-xs font-bold text-slate-500 dark:text-slate-300 max-w-sm mx-auto leading-relaxed pt-1">
+                Choose <span className="text-emerald-600 dark:text-emerald-400 font-black">Join as a Player</span> to compete in tournaments or <span className="text-indigo-600 dark:text-[#ff7a45] font-black">Join as a Publisher</span> to organize your own leagues.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 relative z-10 pt-1">
+              <button
+                type="button"
+                onClick={() => onOpenSetupProfile?.()}
+                className="h-14 rounded-2xl bg-gradient-to-r from-indigo-600 to-indigo-700 dark:from-[#ff7a45] dark:via-[#ec4899] dark:to-[#8b5cf6] text-white font-black text-[10.5px] uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/20 dark:shadow-orange-500/20 active:scale-95 transition-all"
+              >
+                <Shield size={16} />
+                <span>Setup Your Profile</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await signOut(auth);
+                  window.location.reload();
+                }}
+                className="h-14 rounded-2xl bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/25 text-rose-600 dark:text-rose-400 font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 active:scale-95 transition-all"
+              >
+                <LogOut size={15} />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Appearance & Theme Switcher Section */}
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between px-2">
+              <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase italic tracking-widest">
+                APPEARANCE &amp; THEME
+              </h3>
+              <span className="text-[9px] font-black uppercase tracking-widest text-indigo-600 dark:text-purple-300">
+                {isDark ? 'Dark Glass Active' : 'Light Mode Active'}
+              </span>
+            </div>
+
+            <div className="nm-flat rounded-3xl p-5 sm:p-6 space-y-4 relative overflow-hidden border border-white/60 dark:border-white/12">
+              <div className="grid grid-cols-2 gap-3 p-1.5 rounded-2xl bg-slate-200/70 dark:bg-white/8 border border-slate-300/60 dark:border-white/12 relative z-10">
+                <button
+                  type="button"
+                  onClick={() => setTheme('light')}
+                  className={cn(
+                    "h-12 rounded-xl flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest transition-all duration-300",
+                    theme === 'light'
+                      ? "bg-white text-slate-900 shadow-md border border-slate-200/80"
+                      : "text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                  )}
+                >
+                  <Sun size={15} className={cn(theme === 'light' ? "text-amber-500 fill-amber-500/20" : "text-slate-400")} />
+                  <span>Light Mode</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTheme('dark')}
+                  className={cn(
+                    "h-12 rounded-xl flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest transition-all duration-300",
+                    theme === 'dark'
+                      ? "bg-gradient-to-r from-[#ff7a45] via-[#ec4899] to-[#8b5cf6] text-white shadow-[0_8px_20px_-4px_rgba(255,122,69,0.5)] border border-white/25"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  <Moon size={15} className={cn(theme === 'dark' ? "text-white fill-white/20" : "text-indigo-500")} />
+                  <span>Dark Glass</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-center pt-2">
+            <p className="text-[8px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.45em]">
+              FC Arena Protocol v{APP_VERSION}
+            </p>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-7 pt-2 pb-10">

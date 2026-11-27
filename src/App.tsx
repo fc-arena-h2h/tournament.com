@@ -48,6 +48,7 @@ export default function App() {
   const [isAdminCreating, setIsAdminCreating] = useState(false);
   const [isDemoCreating, setIsDemoCreating] = useState(false);
   const [selectedTournament, setSelectedTournament] = useState<any>(null);
+  const [showSetupProfile, setShowSetupProfile] = useState(false);
   const [hasStartedApp, setHasStartedApp] = useState(false);
   const [integrityValid, setIntegrityValid] = useState(true);
 
@@ -216,15 +217,12 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [activeTab, selectedTournament]);
 
-  // Redirect new signups directly to the Profile tab so they can complete their profile in the 2nd Database
+  // Clear legacy signup redirect flag if present so new users start on Dashboard
   useEffect(() => {
-    if (!user || !profile) return;
     try {
-      if (sessionStorage.getItem('fc_arena_open_profile_after_signup') === '1') {
-        setActiveTab('profile');
-      }
+      sessionStorage.removeItem('fc_arena_open_profile_after_signup');
     } catch {}
-  }, [user?.uid, profile?.uid]);
+  }, [user?.uid]);
 
   // Lock body scroll when global modals are open
   useEffect(() => {
@@ -340,14 +338,31 @@ export default function App() {
     );
   }
 
-  const isProfileSetupNeeded =
-    !profile ||
-    (!profile.profileCompleted && !profile.inGameName?.trim());
+  const isProfileCompleted = Boolean(
+    profile &&
+      (profile.profileCompleted ||
+        (profile.inGameName?.trim() && profile.fbUrl?.trim()))
+  );
+  const effectivePrivilegedRole =
+    isProfileCompleted && (profile?.role === 'publisher' || profile?.role === 'admin')
+      ? profile.role
+      : null;
 
-  if (isProfileSetupNeeded && !loading) {
+  const openSetupProfile = () => {
+    setSelectedTournament(null);
+    setShowNotificationCenter(false);
+    setShowSetupProfile(true);
+  };
+
+  if (showSetupProfile) {
     return (
       <ThemeProvider>
-        <SetupProfile user={user} profile={profile} />
+        <SetupProfile
+          user={user}
+          profile={profile}
+          onClose={() => setShowSetupProfile(false)}
+          onComplete={() => setShowSetupProfile(false)}
+        />
       </ThemeProvider>
     );
   }
@@ -360,10 +375,11 @@ export default function App() {
             profile={profile} 
             onNavigate={setActiveTab} 
             onEnterTournament={setSelectedTournament} 
+            onOpenSetupProfile={openSetupProfile}
           />
         );
       case 'matches':
-        if (profile?.role === 'publisher' || profile?.role === 'admin') {
+        if (effectivePrivilegedRole) {
           if (isAdminCreating) return <CreateTournamentPage profile={profile} onBack={() => setIsAdminCreating(false)} />;
           if (isDemoCreating) return <CreateTournamentPage profile={profile} onBack={() => setIsDemoCreating(false)} isDemo />;
           return (
@@ -377,11 +393,30 @@ export default function App() {
         return <MatchesPage profile={profile} />;
 
       case 'tournament':
-        return <TournamentListPage profile={profile} onEnter={setSelectedTournament} />;
+        return (
+          <TournamentListPage
+            profile={profile}
+            onEnter={setSelectedTournament}
+            onRequireProfileSetup={openSetupProfile}
+          />
+        );
       case 'profile':
-        return <ProfilePage user={user} profile={profile} />;
+        return (
+          <ProfilePage
+            user={user}
+            profile={profile}
+            onOpenSetupProfile={openSetupProfile}
+          />
+        );
       default:
-        return <ArenaPage profile={profile} onNavigate={setActiveTab} onEnterTournament={setSelectedTournament} />;
+        return (
+          <ArenaPage
+            profile={profile}
+            onNavigate={setActiveTab}
+            onEnterTournament={setSelectedTournament}
+            onOpenSetupProfile={openSetupProfile}
+          />
+        );
     }
   };
 
@@ -389,8 +424,8 @@ export default function App() {
   const content = renderContent();
 
   const getTitle = () => {
-    if (activeTab === 'matches' && (profile?.role === 'publisher' || profile?.role === 'admin')) {
-      return isAdminCreating ? 'CREATE TOURNAMENT' : (profile.role === 'admin' ? 'COMMAND CENTER' : 'PUBLISHER PORTAL');
+    if (activeTab === 'matches' && effectivePrivilegedRole) {
+      return isAdminCreating ? 'CREATE TOURNAMENT' : (effectivePrivilegedRole === 'admin' ? 'COMMAND CENTER' : 'PUBLISHER PORTAL');
     }
     switch (activeTab) {
       case 'arena': return 'DASHBOARD';
@@ -451,6 +486,7 @@ export default function App() {
                 tournament={selectedTournament} 
                 profile={profile} 
                 onBack={() => setSelectedTournament(null)} 
+                onRequireProfileSetup={openSetupProfile}
               />
             </div>
           )}

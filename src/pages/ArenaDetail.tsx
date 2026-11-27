@@ -136,9 +136,10 @@ interface ArenaDetailProps {
   tournament: Tournament;
   profile: UserProfile | null;
   onBack: () => void;
+  onRequireProfileSetup?: () => void;
 }
 
-export const ArenaDetail = ({ tournament, profile, onBack }: ArenaDetailProps) => {
+export const ArenaDetail = ({ tournament, profile, onBack, onRequireProfileSetup }: ArenaDetailProps) => {
   const [currentTournament, setCurrentTournament] = useState<any>(tournament);
   const { db, shardId: activeShardId } = getTournamentDbByTournamentId(
     tournament.id,
@@ -1665,12 +1666,34 @@ export const ArenaDetail = ({ tournament, profile, onBack }: ArenaDetailProps) =
   }, [profile]);
 
   const handleJoin = async () => {
-    if (!profile) return alert('Please set up your profile first');
-    
-    // Profile Validation
-    const isProfileComplete = profile.inGameName && profile.inGameUID && profile.fbUrl;
+    const isProfileSetup = Boolean(
+      profile &&
+        profile.role &&
+        (profile.profileCompleted || (profile.inGameName?.trim() && profile.fbUrl?.trim()))
+    );
+    if (!isProfileSetup) {
+      alert('Please set up your profile first to join this tournament.');
+      if (onRequireProfileSetup) {
+        onRequireProfileSetup();
+      }
+      return;
+    }
+
+    if (profile?.role === 'publisher') {
+      alert('Publisher accounts cannot join tournaments as players.');
+      return;
+    }
+
+    // Player Profile Validation
+    const isProfileComplete =
+      profile?.inGameName?.trim() &&
+      profile?.inGameUID?.trim() &&
+      profile?.fbUrl?.trim();
     if (!isProfileComplete) {
-      alert('Incomplete Profile! Please add your In-Game Name, UID, and Facebook Link in your profile settings.');
+      alert('Incomplete Profile! Please complete your In-Game Name, UID, and Facebook Link first.');
+      if (onRequireProfileSetup) {
+        onRequireProfileSetup();
+      }
       return;
     }
 

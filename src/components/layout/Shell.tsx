@@ -545,8 +545,9 @@ export const Header = ({
                 </button>
               </div>
 
-              {/* Admin/Host Controls - Only for privileged users */}
-              {(profile?.role === 'admin' || profile?.role === 'publisher') && (
+              {/* Admin/Host Controls - Only for privileged users with completed setup */}
+              {(profile?.role === 'admin' || profile?.role === 'publisher') &&
+                Boolean(profile?.profileCompleted || (profile?.inGameName?.trim() && profile?.fbUrl?.trim())) && (
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 ml-4">
                     <Shield size={12} className="text-indigo-500" />
