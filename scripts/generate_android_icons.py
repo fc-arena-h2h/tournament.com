@@ -29,7 +29,7 @@ import sys
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE = os.path.join(ROOT, "public", "pwa-1024x1024.png")
+SOURCE = os.path.join(ROOT, "public", "fc_arena_icon.jpg")
 RES = os.path.join(ROOT, "android", "app", "src", "main", "res")
 
 # density -> launcher icon size in px
