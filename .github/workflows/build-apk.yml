@@ -50,10 +50,10 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-- name: Regenerate Android icons from current logo
-  run: |
-    python3 -m pip install --break-system-packages Pillow
-    python3 scripts/generate_android_icons.py
+      - name: Regenerate Android icons from current logo
+        run: |
+          python3 -m pip install --break-system-packages Pillow
+          python3 scripts/generate_android_icons.py
       - name: Fix gradlew permissions & line endings
         run: |
           if [ ! -f "android/gradlew" ]; then
