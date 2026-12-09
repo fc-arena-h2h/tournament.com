@@ -64,7 +64,23 @@ jobs:
 
       - name: Build Android Debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3..."
+            EXTRA_ARGS=""
+            if [ "$attempt" -gt 1 ]; then
+              EXTRA_ARGS="--refresh-dependencies"
+            fi
+            if ./gradlew assembleDebug --no-daemon --max-workers=2 \
+              -Dorg.gradle.internal.http.connectionTimeout=120000 \
+              -Dorg.gradle.internal.http.socketTimeout=120000 \
+              $EXTRA_ARGS --stacktrace; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed; retrying in 10s..."
+            sleep 10
+          done
+          exit 1
 
       - name: Upload APK as Workflow Artifact
         uses: actions/upload-artifact@v4
